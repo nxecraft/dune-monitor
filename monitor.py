@@ -28,9 +28,10 @@ STATE_FILE = Path(__file__).with_name("state.json")
 MAX_PAGES = 6  # Filmseite + Folgeseiten ("Termine ab 1. Januar" usw.)
 HEADERS = {"User-Agent": "Mozilla/5.0 (privater Dune-Vorstellungs-Monitor)"}
 
-TELEGRAM_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
+# Leerzeichen/Zeilenumbrüche entfernen (passiert leicht beim Kopieren am Handy)
+TELEGRAM_TOKEN = re.sub(r"\s", "", os.getenv("TELEGRAM_BOT_TOKEN", ""))
 # Mehrere Empfänger mit Komma trennen, z. B. "777432743,728664224"
-TELEGRAM_CHAT_IDS = [c.strip() for c in os.getenv("TELEGRAM_CHAT_ID", "").split(",") if c.strip()]
+TELEGRAM_CHAT_IDS = [c for c in re.sub(r"\s", "", os.getenv("TELEGRAM_CHAT_ID", "")).split(",") if c]
 
 DATE_RE = re.compile(r"(\d{1,2})\.(\d{1,2})\.\s*(\d{4})?")
 TICKET_RE = re.compile(r"/TICKET/(\d+)")
