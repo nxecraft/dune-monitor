@@ -29,7 +29,8 @@ MAX_PAGES = 6  # Filmseite + Folgeseiten ("Termine ab 1. Januar" usw.)
 HEADERS = {"User-Agent": "Mozilla/5.0 (privater Dune-Vorstellungs-Monitor)"}
 
 TELEGRAM_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
-TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "")
+# Mehrere Empfänger mit Komma trennen, z. B. "777432743,728664224"
+TELEGRAM_CHAT_IDS = [c.strip() for c in os.getenv("TELEGRAM_CHAT_ID", "").split(",") if c.strip()]
 
 DATE_RE = re.compile(r"(\d{1,2})\.(\d{1,2})\.\s*(\d{4})?")
 TICKET_RE = re.compile(r"/TICKET/(\d+)")
@@ -101,7 +102,7 @@ def scrape_all() -> dict:
 
 # ---------------------------------------------------------------- Telegram
 def send_telegram(text: str) -> None:
-    if not (TELEGRAM_TOKEN and TELEGRAM_CHAT_ID):
+    if not (TELEGRAM_TOKEN and TELEGRAM_CHAT_IDS):
         print("[Telegram nicht konfiguriert]\n" + text)
         return
     # Telegram erlaubt max. 4096 Zeichen pro Nachricht
@@ -112,18 +113,27 @@ def send_telegram(text: str) -> None:
             current = ""
         current += line + "\n"
     chunks.append(current)
-    for chunk in chunks:
-        r = requests.post(
-            f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage",
-            json={
-                "chat_id": TELEGRAM_CHAT_ID,
-                "text": chunk,
-                "parse_mode": "HTML",
-                "disable_web_page_preview": True,
-            },
-            timeout=20,
-        )
-        r.raise_for_status()
+    failed = []
+    for chat_id in TELEGRAM_CHAT_IDS:
+        try:
+            for chunk in chunks:
+                r = requests.post(
+                    f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/sendMessage",
+                    json={
+                        "chat_id": chat_id,
+                        "text": chunk,
+                        "parse_mode": "HTML",
+                        "disable_web_page_preview": True,
+                    },
+                    timeout=20,
+                )
+                r.raise_for_status()
+        except requests.RequestException as e:
+            # Ein Empfänger mit Fehler soll die anderen nicht blockieren
+            print(f"Senden an {chat_id} fehlgeschlagen: {e}")
+            failed.append(chat_id)
+    if failed and len(failed) == len(TELEGRAM_CHAT_IDS):
+        raise RuntimeError("Telegram-Versand an alle Empfänger fehlgeschlagen")
 
 
 def format_message(title: str, shows: list[dict]) -> str:
@@ -140,7 +150,7 @@ def format_message(title: str, shows: list[dict]) -> str:
 
 # ---------------------------------------------------------------- Ablauf
 def main() -> int:
-    if os.getenv("GITHUB_ACTIONS") and not (TELEGRAM_TOKEN and TELEGRAM_CHAT_ID):
+    if os.getenv("GITHUB_ACTIONS") and not (TELEGRAM_TOKEN and TELEGRAM_CHAT_IDS):
         print("FEHLER: Secrets TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID fehlen.")
         return 1
 
