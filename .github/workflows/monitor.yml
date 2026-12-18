@@ -1,0 +1,42 @@
+name: Dune IMAX Monitor
+
+on:
+  schedule:
+    # alle 15 Minuten (bewusst nicht zur vollen Stunde, da ist GitHub überlastet)
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch: # manueller Start über den "Run workflow"-Button
+
+permissions:
+  contents: write # damit state.json zurück ins Repo geschrieben werden darf
+
+concurrency:
+  group: dune-monitor
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: Vorstellungen prüfen
+        run: python monitor.py
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          FORMAT_FILTER: IMAX # leer lassen ("") für alle Fassungen
+
+      - name: Stand speichern
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add state.json
+          git diff --cached --quiet || (git commit -m "Stand aktualisiert" && git push)
