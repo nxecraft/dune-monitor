@@ -140,6 +140,10 @@ def format_message(title: str, shows: list[dict]) -> str:
 
 # ---------------------------------------------------------------- Ablauf
 def main() -> int:
+    if os.getenv("GITHUB_ACTIONS") and not (TELEGRAM_TOKEN and TELEGRAM_CHAT_ID):
+        print("FEHLER: Secrets TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID fehlen.")
+        return 1
+
     all_shows = scrape_all()
     if not all_shows:
         # Wahrscheinlich hat sich die Seite geändert -> Lauf als Fehler markieren,
