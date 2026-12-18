@@ -30,7 +30,7 @@ HEADERS = {"User-Agent": "Mozilla/5.0 (privater Dune-Vorstellungs-Monitor)"}
 
 # Leerzeichen/Zeilenumbrüche entfernen (passiert leicht beim Kopieren am Handy)
 TELEGRAM_TOKEN = re.sub(r"\s", "", os.getenv("TELEGRAM_BOT_TOKEN", ""))
-# Mehrere Empfänger mit Komma trennen, z. B. "777432743,728664224"
+# Mehrere Empfänger mit Komma trennen, z. B. "123456789,987654321"
 TELEGRAM_CHAT_IDS = [c for c in re.sub(r"\s", "", os.getenv("TELEGRAM_CHAT_ID", "")).split(",") if c]
 
 DATE_RE = re.compile(r"(\d{1,2})\.(\d{1,2})\.\s*(\d{4})?")
