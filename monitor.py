@@ -9,6 +9,7 @@ import json
 import os
 import re
 import sys
+import time
 from pathlib import Path
 from urllib.parse import urljoin
 
@@ -26,6 +27,8 @@ FORMAT_FILTER = os.getenv("FORMAT_FILTER", "IMAX")
 
 STATE_FILE = Path(__file__).with_name("state.json")
 MAX_PAGES = 6  # Filmseite + Folgeseiten ("Termine ab 1. Januar" usw.)
+# Erst nach so vielen Läufen in Folge ohne Erreichbarkeit als Fehler melden
+MAX_FETCH_ERRORS = 8
 HEADERS = {"User-Agent": "Mozilla/5.0 (privater Dune-Vorstellungs-Monitor)"}
 
 # Leerzeichen/Zeilenumbrüche entfernen (passiert leicht beim Kopieren am Handy)
@@ -40,9 +43,17 @@ MORE_RE = re.compile(rf"/FN/{FILM_ID}/.*?/ab/\d{{8}}")
 
 # ---------------------------------------------------------------- Scraping
 def fetch(url: str) -> str:
-    r = requests.get(url, headers=HEADERS, timeout=20)
-    r.raise_for_status()
-    return r.text
+    # Die Kinoseite ist manchmal kurz überlastet -> bis zu 3 Versuche mit Pause
+    for attempt in range(3):
+        try:
+            r = requests.get(url, headers=HEADERS, timeout=30)
+            r.raise_for_status()
+            return r.text
+        except requests.RequestException as e:
+            if attempt == 2:
+                raise
+            print(f"Versuch {attempt + 1} fehlgeschlagen ({e.__class__.__name__}), warte …")
+            time.sleep(15 * (attempt + 1))
 
 
 def clean(text: str) -> str:
@@ -155,7 +166,19 @@ def main() -> int:
         print("FEHLER: Secrets TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID fehlen.")
         return 1
 
-    all_shows = scrape_all()
+    state = json.loads(STATE_FILE.read_text()) if STATE_FILE.exists() else {}
+    try:
+        all_shows = scrape_all()
+    except requests.RequestException as e:
+        # Seite nicht erreichbar: einzelne Aussetzer still übergehen,
+        # erst nach mehreren Läufen in Folge als Fehler melden (-> GitHub-Mail)
+        errors = state.get("fetch_errors", 0) + 1
+        print(f"Kinoseite nicht erreichbar ({errors}x in Folge): {e}")
+        if STATE_FILE.exists():
+            state["fetch_errors"] = errors
+            STATE_FILE.write_text(json.dumps(state, indent=1) + "\n")
+        return 1 if errors >= MAX_FETCH_ERRORS else 0
+
     if not all_shows:
         # Wahrscheinlich hat sich die Seite geändert -> Lauf als Fehler markieren,
         # dann schickt GitHub eine Mail. State bleibt unverändert.
@@ -169,7 +192,7 @@ def main() -> int:
     print(f"{len(all_shows)} Vorstellungen gesamt, {len(wanted)} passend zu '{FORMAT_FILTER}'.")
 
     first_run = not STATE_FILE.exists()
-    known = set() if first_run else set(json.loads(STATE_FILE.read_text())["seen"])
+    known = set(state.get("seen", []))
     new = [s for tid, s in wanted.items() if tid not in known]
 
     if first_run:
@@ -183,7 +206,9 @@ def main() -> int:
         print("Nichts Neues.")
 
     # Alle je gesehenen IDs behalten, damit kurz verschwundene Termine nicht doppelt kommen
-    STATE_FILE.write_text(json.dumps({"seen": sorted(known | set(wanted))}, indent=1) + "\n")
+    STATE_FILE.write_text(
+        json.dumps({"seen": sorted(known | set(wanted)), "fetch_errors": 0}, indent=1) + "\n"
+    )
     return 0
 
 
