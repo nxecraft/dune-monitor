@@ -1,12 +1,8 @@
 name: Dune IMAX Monitor
 
 on:
-  schedule:
-    # Zeiten in UTC! Winterzeit: deutsche Zeit = UTC + 1
-    # Tagsüber (ca. 05:00–23:00 Uhr) alle 15 Minuten
-    - cron: "7,22,37,52 4-21 * * *"
-    # Nachts (ca. 23:00–05:00 Uhr) nur stündlich
-    - cron: "7 22,23,0-3 * * *"
+  # Automatische Läufe deaktiviert (Kinoseite offline). Zum Reaktivieren
+  # den schedule-Block aus der Git-Historie zurückholen.
   workflow_dispatch: # manueller Start über den "Run workflow"-Button
 
 permissions:
